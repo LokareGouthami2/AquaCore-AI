@@ -20,3 +20,19 @@ export async function loginAction(_prevState: LoginState, formData: FormData): P
     throw err;
   }
 }
+
+
+// These are the deliberately public fictional accounts, never arbitrary users.
+// The server-side gate prevents this action from running in private deployments.
+export async function demoLoginAction(formData: FormData): Promise<void> {
+  if (process.env.PUBLIC_DEMO !== "true") {
+    throw new Error("Demo sign-in is disabled.");
+  }
+  const role = formData.get("demoRole");
+  const email =
+    role === "coach" ? "coach@aquacore.ai" :
+    role === "parent" ? "parent.rahul@aquacore.ai" :
+    role === "student" ? "student.rahul@aquacore.ai" : null;
+  if (!email) throw new Error("Unknown demo role.");
+  await signIn("credentials", { email, password: "AquaCore@123", redirectTo: "/" });
+}
