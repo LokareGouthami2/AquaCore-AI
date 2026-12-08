@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="400" viewBox="0 0 1280 400" role="img" aria-labelledby="title desc">
+ <title id="title">AquaCore AI — Ananta Bodha Tech</title>
+ <desc id="desc">Original graphic cover for a swimming athlete development platform.</desc>
+ <defs>
+  <linearGradient id="bg" x2="1" y2="1"><stop stop-color="#061729"/><stop offset="1" stop-color="#09394b"/></linearGradient>
+  <linearGradient id="wave" x2="1" y2="0"><stop stop-color="#28c3d7"/><stop offset="1" stop-color="#70f7dc"/></linearGradient>
+  <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse"><path d="M40 0H0V40" fill="none" stroke="#7be5ef" stroke-opacity=".065"/></pattern>
+ </defs>
+ <rect width="1280" height="400" rx="24" fill="url(#bg)"/>
+ <rect width="1280" height="400" rx="24" fill="url(#grid)"/>
+ <g fill="none" stroke="url(#wave)" stroke-width="2" opacity=".26">
+  <path d="M780 40C930 -5 960 188 1110 145S1230 20 1280 105"/>
+  <path d="M780 74C930 29 960 222 1110 179S1230 54 1280 139"/>
+  <path d="M780 108C930 63 960 256 1110 213S1230 88 1280 173"/>
+  <path d="M780 142C930 97 960 290 1110 247S1230 122 1280 207"/>
+  <path d="M780 176C930 131 960 324 1110 281S1230 156 1280 241"/>
+  <path d="M780 210C930 165 960 358 1110 315S1230 190 1280 275"/>
+ </g>
+ <rect x="75" y="63" width="72" height="72" rx="22" fill="#0e4358" stroke="#50e3ea" stroke-opacity=".7"/>
+ <g fill="none" stroke="#7bf1ed" stroke-width="4" stroke-linecap="round"><path d="M91 87q10-11 20 0t20 0"/><path d="M91 100q10-11 20 0t20 0"/><path d="M91 113q10-11 20 0t20 0"/></g>
+ <text x="169" y="91" font-family="Arial,sans-serif" font-size="19" letter-spacing="3" fill="#9debe6">ANANTA BODHA TECH</text>
+ <text x="169" y="115" font-family="Arial,sans-serif" font-size="14" letter-spacing="2" fill="#9cb5c4">PRODUCT ENGINEERING</text>
+ <text x="72" y="223" font-family="Arial,sans-serif" font-size="87" font-weight="700" letter-spacing="-4" fill="#f5fcff">AquaCore <tspan fill="#68e8e1">AI</tspan></text>
+ <text x="79" y="275" font-family="Arial,sans-serif" font-size="26" fill="#b5dbe6">Intelligent athlete development for competitive swimming.</text>
+ <path d="M79 310H724" stroke="#6fd6e3" stroke-opacity=".3"/>
+ <text x="79" y="343" font-family="Arial,sans-serif" font-size="15" letter-spacing="2" fill="#9debe6">COACH  /  PARENT  /  ATHLETE</text>
+ <circle cx="1068" cy="203" r="98" fill="#0a293a" fill-opacity=".85" stroke="#49cad4" stroke-opacity=".5"/>
+ <circle cx="1068" cy="203" r="77" fill="none" stroke="#5ff2e7" stroke-opacity=".25" stroke-dasharray="3 7"/>
+ <path d="M1007 220l30-24 26 12 35-40 32-14" fill="none" stroke="#74f9dc" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+ <g fill="#74f9dc"><circle cx="1007" cy="220" r="5"/><circle cx="1037" cy="196" r="5"/><circle cx="1063" cy="208" r="5"/><circle cx="1098" cy="168" r="5"/><circle cx="1130" cy="154" r="5"/></g>
+ <text x="1068" y="260" text-anchor="middle" font-family="Arial,sans-serif" font-size="13" letter-spacing="2" fill="#8fdae4">PERFORMANCE</text>
+</svg>

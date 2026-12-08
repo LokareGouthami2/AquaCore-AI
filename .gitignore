@@ -69,3 +69,15 @@ next-env.d.ts
 .vercel
 .env*
 !.env.example
+
+# Local database files, private keys and nested dependency folders
+node_modules/
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+*.key
+*.p12
+*.pfx

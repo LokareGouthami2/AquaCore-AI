@@ -23,7 +23,7 @@ export default async function LoginPage() {
           </ul>
         </div>
       )}
-      <p className="mt-7 text-center text-xs text-muted-foreground">Ananta Bodha Labs</p>
+      <p className="mt-7 text-center text-xs text-muted-foreground">Ananta Bodha Tech</p>
     </div>
   );
 }
