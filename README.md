@@ -33,11 +33,24 @@ may take a minute to wake up after inactivity.
 | Parent | `parent.rahul@aquacore.ai` | Linked athlete history and daily-entry workflow |
 | Student | `student.rahul@aquacore.ai` | Own profile and approved information |
 
+Use the role shortcuts on the public login page, or enter the sample account details manually.
+
 **Demo password for all three roles:** `AquaCore@123`.
 
 > Portfolio demonstration only, with fictional athletes. Never enter real
 > athlete or personal information. Account changes and file uploads are
 > disabled in the public demo.
+
+## Live application screenshots
+
+These are genuine screenshots captured from the deployed HTTPS application
+on 8 December 2026. All displayed athlete records are fictional.
+
+| Login — public demo role shortcuts | Coach dashboard — database-backed roster |
+| --- | --- |
+| ![Live login](docs/screenshots/login.jpg) | ![Live coach dashboard](docs/screenshots/coach.jpg) |
+| **Parent portal — linked athlete progress** | **Student portal — read-only progress** |
+| ![Live parent portal](docs/screenshots/parent.jpg) | ![Live student portal](docs/screenshots/student.jpg) |
 
 ## Key features
 
@@ -112,15 +125,21 @@ npx tsc --noEmit
 The prepared release passed **24 automated tests** against an isolated local
 PostgreSQL instance, including schema validation, role permissions, API guard
 regression, password management, and Excel import. The production compilation
-also completed successfully. All three demo roles were exercised locally.
+also completed successfully. All three demo roles were exercised locally. On the deployed release
+(`81933d3`), all three demo-role sign-ins and sign-outs worked, the coach
+dashboard loaded 50 fictional swimmers, parent and student progress views
+rendered from PostgreSQL, the Auth.js session endpoint responded both signed
+out and signed in, and a student attempting to open the coach dashboard was
+redirected to the student portal. A second targeted run passed 14/14
+schema/permission/API-guard tests; TypeScript and the Render build passed.
 
 ## Deployment and maintenance
 
 Read [DEPLOYMENT.md](DEPLOYMENT.md). The isolated free Render Blueprint in
 [render.yaml](render.yaml) provisions the web application and database with a
-generated authentication secret. Commits to `main` trigger redeployment.
+generated authentication secret. Commits to `main` trigger redeployment when the repository webhook is connected. If the latest commit is not deployed automatically, open the Render service dashboard and select **Manual Deploy → Deploy latest commit**.
 
-- Free services may sleep; free usage is shared at workspace level.
+- Free services may sleep; free usage is shared at workspace level. Outbound bandwidth and build minutes are also quota-limited; check billing settings before adding a payment method.
 - Free Render PostgreSQL expires after 30 days. Preserve source code and
   recreate a fictional demo database when necessary; do not store client data here.
 - The free demo does not run live Claude inference or live StrokeLab video
@@ -131,7 +150,8 @@ generated authentication secret. Commits to `main` trigger redeployment.
 
 ## Developer
 
-**Gouthami Lokare** · **Ananta Bodha Tech**  
+**Gouthami Lokare** · **Ananta Bodha Tech**
+
 AI development · Full-stack development · Automation · Freelancing
 
 [GitHub profile](https://github.com/LokareGouthami2)
