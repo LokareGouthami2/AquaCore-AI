@@ -1,0 +1,17 @@
+# Render "Blueprint" — lets Render pick up the StrokeLab service with
+# almost no manual clicking: in the Render dashboard, choose
+# "New +" -> "Blueprint", point it at this repo, and it reads this file.
+#
+# Only the StrokeLab Python service is defined here — the Next.js app
+# itself is deployed on Vercel, not Render (see DEPLOYMENT.md).
+services:
+  - type: web
+    name: aquacore-strokelab
+    runtime: docker
+    rootDir: stroke-lab-service
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: 8000

@@ -1,0 +1,8 @@
+# Force LF line endings for files that run inside Linux containers,
+# regardless of core.autocrlf on a Windows dev machine — a shell script
+# checked out with CRLF fails immediately in Docker (`$'\r': command not
+# found` or a bad shebang).
+*.sh text eol=lf
+Dockerfile text eol=lf
+docker-entrypoint.sh text eol=lf
+Caddyfile text eol=lf

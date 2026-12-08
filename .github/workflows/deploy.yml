@@ -1,0 +1,49 @@
+name: Deploy to production
+
+# Runs on every push to main: SSHes into your own server, pulls the new
+# code, rebuilds the app, applies any new database migrations, and
+# restarts both processes (the Next.js app and the StrokeLab Python
+# service) via PM2. No Docker, no third-party hosting platform — this
+# drives a plain Node + Python + Postgres setup on a server you own.
+# See DEPLOYMENT.md for the one-time server setup this depends on.
+
+on:
+  workflow_dispatch: {} # lets you trigger a redeploy manually from the Actions tab
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.0.3
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -e
+            cd ${{ secrets.DEPLOY_PATH }}
+            git fetch origin main
+            git reset --hard origin/main
+
+            # --- Next.js app ---
+            npm ci
+            npx prisma generate
+            npx prisma migrate deploy
+            npm run build
+
+            # --- StrokeLab Python service ---
+            cd stroke-lab-service
+            if [ ! -d .venv ]; then python3 -m venv .venv; fi
+            .venv/bin/pip install --quiet -r requirements.txt
+            if [ ! -f models/pose_landmarker.task ]; then
+              mkdir -p models
+              curl -fsSL -o models/pose_landmarker.task \
+                https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/latest/pose_landmarker_lite.task
+            fi
+            cd ..
+
+            # --- restart both processes (PM2 keeps the old ones running until the new ones are up) ---
+            pm2 reload ecosystem.config.js --update-env
+            pm2 save

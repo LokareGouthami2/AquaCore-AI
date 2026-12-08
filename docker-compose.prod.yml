@@ -1,0 +1,77 @@
+# Production compose file for a self-owned VPS — everything runs on your
+# own server: the app, Postgres, Redis, the StrokeLab service, and a Caddy
+# reverse proxy that gets you free auto-renewing HTTPS. No managed
+# third-party services required anywhere in this file.
+#
+# Usage: docker compose -f docker-compose.prod.yml up -d --build
+# (the GitHub Actions workflow in .github/workflows/deploy.yml runs this
+# automatically on every push to main — see DEPLOYMENT.md)
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: aquacore
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: aquacore
+    volumes:
+      - aquacore_pg_data:/var/lib/postgresql/data
+    # No published ports — only reachable from other containers on this
+    # compose network, never from the public internet.
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - aquacore_redis_data:/data
+
+  stroke-lab:
+    build:
+      context: ./stroke-lab-service
+    restart: unless-stopped
+    volumes:
+      - aquacore_uploads:/app/uploads
+
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    depends_on:
+      - db
+      - redis
+      - stroke-lab
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql://aquacore:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/aquacore?schema=public
+      REDIS_URL: redis://redis:6379
+      STROKELAB_SERVICE_URL: http://stroke-lab:8000
+      # local storage driver, on a real persistent disk this time — see
+      # src/lib/storage.ts. Swap to the S3-compatible driver later (set
+      # S3_BUCKET etc. in .env) only if you outgrow single-server storage.
+      STORAGE_ROOT: /app/public/uploads
+      STORAGE_PUBLIC_BASE: /uploads
+    volumes:
+      - aquacore_uploads:/app/public/uploads
+    # No published ports — Caddy is the only public entry point.
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - app
+
+volumes:
+  aquacore_pg_data:
+  aquacore_redis_data:
+  aquacore_uploads:
+  caddy_data:
+  caddy_config:

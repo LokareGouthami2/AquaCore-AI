@@ -1,0 +1,496 @@
+// AquaCore AI — Prisma schema
+// Design principles baked into this schema:
+//  - History is additive-only: EventTiming, PhysicalRecord, CoachObservation,
+//    CompetitionResult etc. are never updated in place for a "new value" —
+//    a new dated row is inserted instead, so every trend chart can always be
+//    rebuilt from full history.
+//  - Every mutating record carries `source` and/or `authorUserId` so the UI
+//    can show provenance (coach vs parent) and never silently blend them.
+//  - AIInsight/Alert store `sourceDataRefs` (JSON) so every AI-driven claim
+//    on screen can be traced back to the rows that produced it.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  // Only needed against a pooled connection string (e.g. Neon's pgbouncer
+  // endpoint) — migrations need a direct, non-pooled connection to take
+  // advisory locks. Safe to leave unset for a plain Postgres instance.
+  directUrl = env("DIRECT_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  COACH_ADMIN
+  PARENT
+  STUDENT
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum SwimmingLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  COMPETITIVE
+  ELITE
+}
+
+enum RecordSource {
+  COACH_UPLOAD // came in via Excel import batch
+  PARENT_ENTRY // submitted through the parent daily-entry form
+  MANUAL_COACH_ENTRY // coach typed it directly into the UI
+}
+
+enum ImportStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+enum ProcessingStatus {
+  PENDING
+  PROCESSING
+  DONE
+  FAILED
+}
+
+enum FaultSeverity {
+  MINOR
+  MODERATE
+  MAJOR
+}
+
+enum CorrectionStatus {
+  OPEN
+  RESOLVED
+}
+
+enum GoalStatus {
+  ACTIVE
+  ACHIEVED
+  MISSED
+  ABANDONED
+}
+
+enum AlertSeverity {
+  GOOD
+  NEEDS_ATTENTION
+  ALERT
+}
+
+enum AlertType {
+  HIGH_PHYSICAL_LOAD
+  LOW_SLEEP
+  DECLINING_PERFORMANCE
+  REPEATED_TECHNICAL_ISSUE
+  LOW_ATTENDANCE
+  MENTAL_LOAD
+  OTHER
+}
+
+enum InsightType {
+  SUMMARY
+  TREND
+  RECOMMENDATION_FLAG
+  ALERT
+}
+
+enum ResolvedStatus {
+  OPEN
+  ACKNOWLEDGED
+  RESOLVED
+}
+
+enum ReportStatus {
+  DRAFT
+  APPROVED
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id           String   @id @default(cuid())
+  role         Role
+  email        String   @unique
+  passwordHash String
+  name         String
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // PARENT role: link to one or more students via ParentStudentLink
+  parentLinks ParentStudentLink[]
+
+  // STUDENT role: this user IS one student (1:1)
+  studentProfile Student? @relation("StudentUser")
+
+  // authorship across the app — used for provenance/audit
+  eventTimingsAuthored   EventTiming[]        @relation("EventTimingAuthor")
+  physicalRecordsAuthored PhysicalRecord[]    @relation("PhysicalRecordAuthor")
+  observations           CoachObservation[]   @relation("ObservationAuthor")
+  corrections            Correction[]         @relation("CorrectionAuthor")
+  goals                  Goal[]               @relation("GoalAuthor")
+  importBatches          ExcelImportBatch[]   @relation("ImportUploader")
+  strokeLabVideos        StrokeLabVideo[]     @relation("VideoUploader")
+  faultsTagged           StrokeLabFault[]     @relation("FaultTagger")
+  reportsApproved        MonthlyReport[]      @relation("ReportApprover")
+  auditLogs              AuditLog[]           @relation("AuditActor")
+
+  @@index([role])
+}
+
+// join table: a parent can have multiple children, a student can have multiple guardians
+model ParentStudentLink {
+  id        String   @id @default(cuid())
+  parentId  String
+  parent    User     @relation(fields: [parentId], references: [id], onDelete: Cascade)
+  studentId String
+  student   Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([parentId, studentId])
+  @@index([studentId])
+}
+
+// ---------------------------------------------------------------------------
+// Core athlete record
+// ---------------------------------------------------------------------------
+
+model Student {
+  id             String        @id @default(cuid())
+  studentCode    String        @unique // e.g. "S002" — permanent identifier, matches Excel rows
+  name           String
+  dob            DateTime?
+  gender         Gender?
+  batch          String? // e.g. "Morning Squad A"
+  swimmingLevel  SwimmingLevel @default(BEGINNER)
+  experienceYears Float?
+  mainStrokes    String[] // e.g. ["Freestyle", "Butterfly"]
+  mainEvents     String[] // e.g. ["100m Freestyle", "200m IM"]
+  active         Boolean       @default(true)
+  photoUrl       String?
+  notes          String?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  // 1:1 optional link to a STUDENT-role user account
+  userId String? @unique
+  user   User?   @relation("StudentUser", fields: [userId], references: [id])
+
+  parentLinks         ParentStudentLink[]
+  eventTimings        EventTiming[]
+  physicalRecords     PhysicalRecord[]
+  observations        CoachObservation[]
+  corrections         Correction[]
+  goals                Goal[]
+  competitionResults  CompetitionResult[]
+  strokeLabVideos     StrokeLabVideo[]
+  aiInsights          AIInsight[]
+  alerts              Alert[]
+  monthlyReports      MonthlyReport[]
+
+  @@index([batch])
+  @@index([active])
+}
+
+// ---------------------------------------------------------------------------
+// Performance history (additive-only)
+// ---------------------------------------------------------------------------
+
+model EventTiming {
+  id             String       @id @default(cuid())
+  studentId      String
+  student        Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  event          String // e.g. "100m Freestyle"
+  timingSeconds  Float // stored canonically in seconds; UI formats to mm:ss.hh
+  date           DateTime
+  source         RecordSource
+  // isPersonalBest is NOT stored — always derived at query time (best-ever
+  // timingSeconds per student+event). See lib/queries/personalBests.ts
+  meetName       String?
+  notes          String?
+  authorUserId   String?
+  author         User?        @relation("EventTimingAuthor", fields: [authorUserId], references: [id])
+  importBatchId  String?
+  importBatch    ExcelImportBatch? @relation(fields: [importBatchId], references: [id])
+  createdAt      DateTime     @default(now())
+
+  @@index([studentId, event, date])
+  @@index([studentId, date])
+}
+
+model PhysicalRecord {
+  id               String       @id @default(cuid())
+  studentId        String
+  student          Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date             DateTime
+  height           Float? // cm
+  weight           Float? // kg
+  bodyMeasurements Json? // arbitrary extra measurements, e.g. { "armSpan": 178 }
+  physicalLoad     Float? // 0-10
+  mentalLoad       Float? // 0-10
+  sleepHours       Float?
+  source           RecordSource
+  authorUserId     String?
+  author           User?        @relation("PhysicalRecordAuthor", fields: [authorUserId], references: [id])
+  importBatchId    String?
+  importBatch      ExcelImportBatch? @relation(fields: [importBatchId], references: [id])
+  createdAt        DateTime     @default(now())
+
+  @@index([studentId, date])
+}
+
+model CoachObservation {
+  id                String   @id @default(cuid())
+  studentId         String
+  student           Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date              DateTime
+  effortRating      Int? // 1-5
+  disciplineRating  Int? // 1-5
+  focusRating       Int? // 1-5
+  attendance        Boolean?
+  note              String?
+  technicalProblem  String?
+  authorUserId      String
+  author            User     @relation("ObservationAuthor", fields: [authorUserId], references: [id])
+  visibleToParent   Boolean  @default(true)
+  createdAt         DateTime @default(now())
+
+  @@index([studentId, date])
+}
+
+model Correction {
+  id                        String            @id @default(cuid())
+  studentId                 String
+  student                   Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  date                      DateTime
+  description               String
+  status                    CorrectionStatus  @default(OPEN)
+  relatedStrokeLabAnalysisId String?
+  relatedStrokeLabAnalysis  StrokeLabAnalysis? @relation(fields: [relatedStrokeLabAnalysisId], references: [id])
+  resolvedAt                DateTime?
+  authorUserId               String
+  author                     User              @relation("CorrectionAuthor", fields: [authorUserId], references: [id])
+  createdAt                  DateTime          @default(now())
+
+  faults StrokeLabFault[]
+
+  @@index([studentId, status])
+}
+
+model Goal {
+  id           String     @id @default(cuid())
+  studentId    String
+  student      Student    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  description  String
+  targetEvent  String?
+  targetValueSeconds Float?
+  targetDate   DateTime?
+  status       GoalStatus @default(ACTIVE)
+  authorUserId String
+  author       User       @relation("GoalAuthor", fields: [authorUserId], references: [id])
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  @@index([studentId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Competitions
+// ---------------------------------------------------------------------------
+
+model Competition {
+  id       String   @id @default(cuid())
+  name     String
+  date     DateTime
+  location String?
+  createdAt DateTime @default(now())
+
+  results CompetitionResult[]
+}
+
+model CompetitionResult {
+  id                  String      @id @default(cuid())
+  studentId           String
+  student             Student     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  competitionId       String
+  competition         Competition @relation(fields: [competitionId], references: [id], onDelete: Cascade)
+  event               String
+  resultSeconds       Float?
+  placement           Int?
+  raceObservation     String?
+  qualificationTarget String?
+  approvedForParent   Boolean     @default(true)
+  createdAt           DateTime    @default(now())
+
+  @@index([studentId])
+  @@index([competitionId])
+}
+
+// ---------------------------------------------------------------------------
+// Excel import
+// ---------------------------------------------------------------------------
+
+model ExcelImportBatch {
+  id             String       @id @default(cuid())
+  filename       String
+  storageUrl     String
+  uploadedByUserId String
+  uploadedBy     User         @relation("ImportUploader", fields: [uploadedByUserId], references: [id])
+  uploadedAt     DateTime     @default(now())
+  status         ImportStatus @default(PENDING)
+  totalRecords   Int          @default(0)
+  successCount   Int          @default(0)
+  errorCount     Int          @default(0)
+  columnMapping  Json // { excelHeader: aquacoreField }
+  errorLog       Json? // [{ row, error, rawData }]
+  processedAt    DateTime?
+
+  eventTimings    EventTiming[]
+  physicalRecords PhysicalRecord[]
+
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// StrokeLab (video technique analysis)
+// ---------------------------------------------------------------------------
+
+model StrokeLabVideo {
+  id                String            @id @default(cuid())
+  studentId         String
+  student           Student           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  event             String // stroke/event this video is for, e.g. "Freestyle"
+  storageUrl        String
+  durationSeconds    Float?
+  frameRate          Float?
+  processingStatus   ProcessingStatus @default(PENDING)
+  processingError    String?
+  uploadedByUserId   String
+  uploadedBy         User             @relation("VideoUploader", fields: [uploadedByUserId], references: [id])
+  uploadedAt         DateTime         @default(now())
+
+  analysis StrokeLabAnalysis?
+
+  @@index([studentId, event])
+  @@index([processingStatus])
+}
+
+model StrokeLabAnalysis {
+  id                  String   @id @default(cuid())
+  videoId             String   @unique
+  video               StrokeLabVideo @relation(fields: [videoId], references: [id], onDelete: Cascade)
+  strokeTempoHz        Float? // cycles/sec
+  bodyRollDeg          Float? // avg peak-to-peak roll angle
+  breathingRatePerMin  Float? // estimated breaths/min from head-turn frequency
+  recoverySymmetryPct  Float? // 0-100, 100 = perfectly symmetric L/R recovery
+  landmarkDataUrl      String // pointer to stored per-frame pose landmark JSON (storage abstraction)
+  frameCount           Int?
+  generatedAt          DateTime @default(now())
+
+  faults      StrokeLabFault[]
+  corrections Correction[]
+
+  @@index([videoId])
+}
+
+model StrokeLabFault {
+  id               String        @id @default(cuid())
+  analysisId       String
+  analysis         StrokeLabAnalysis @relation(fields: [analysisId], references: [id], onDelete: Cascade)
+  faultType        String // e.g. "Late breath rotation", "Crossover entry"
+  severity         FaultSeverity
+  timestampInVideo Float // seconds into the video
+  note             String?
+  taggedByUserId   String
+  taggedBy         User          @relation("FaultTagger", fields: [taggedByUserId], references: [id])
+  correctionId     String?
+  correction       Correction?   @relation(fields: [correctionId], references: [id])
+  createdAt        DateTime      @default(now())
+
+  @@index([analysisId])
+}
+
+// ---------------------------------------------------------------------------
+// AI insights, alerts, reports
+// ---------------------------------------------------------------------------
+
+model AIInsight {
+  id             String         @id @default(cuid())
+  studentId      String
+  student        Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type           InsightType
+  severity       AlertSeverity  @default(GOOD)
+  message        String
+  generatedAt    DateTime       @default(now())
+  sourceDataRefs Json // { eventTimingIds: [...], physicalRecordIds: [...], ... } — always auditable
+  resolvedStatus ResolvedStatus @default(OPEN)
+
+  @@index([studentId, generatedAt])
+}
+
+model Alert {
+  id             String         @id @default(cuid())
+  studentId      String
+  student        Student        @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type           AlertType
+  severity       AlertSeverity
+  message        String
+  generatedAt    DateTime       @default(now())
+  sourceDataRefs Json
+  resolvedStatus ResolvedStatus @default(OPEN)
+
+  @@index([studentId, resolvedStatus])
+  @@index([severity, resolvedStatus])
+}
+
+model MonthlyReport {
+  id                     String       @id @default(cuid())
+  studentId              String
+  student                Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  month                  Int // 1-12
+  year                   Int
+  generatedContentJSON   Json // AI/system-drafted structured sections
+  coachEditedContentJSON Json? // coach's edited version (null until edited)
+  status                 ReportStatus @default(DRAFT)
+  approvedByUserId       String?
+  approvedBy             User?        @relation("ReportApprover", fields: [approvedByUserId], references: [id])
+  approvedAt             DateTime?
+  createdAt              DateTime     @default(now())
+  updatedAt              DateTime     @updatedAt
+
+  @@unique([studentId, month, year])
+  @@index([studentId, status])
+}
+
+// ---------------------------------------------------------------------------
+// Audit log
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  userId     String?
+  user       User?    @relation("AuditActor", fields: [userId], references: [id])
+  action     String // e.g. "CREATE", "UPDATE", "DELETE", "IMPORT", "APPROVE"
+  entityType String // e.g. "Student", "EventTiming", "MonthlyReport"
+  entityId   String?
+  diff       Json? // { before: {...}, after: {...} }
+  timestamp  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([userId, timestamp])
+}

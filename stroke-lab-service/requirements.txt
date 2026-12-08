@@ -1,0 +1,10 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+# 1.0.1+ is the first line to ship an official Linux ARM64 wheel — needed to
+# run on ARM hosts (e.g. Oracle Cloud's free tier). This also means the
+# Tasks API (mediapipe.tasks), not the older mp.solutions.pose API — see
+# main.py's module docstring.
+mediapipe==1.0.1
+opencv-python-headless==4.10.0.84
+numpy==1.26.4
+python-multipart==0.0.9

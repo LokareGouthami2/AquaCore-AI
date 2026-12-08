@@ -1,0 +1,13 @@
+# Reverse proxy + automatic HTTPS (Let's Encrypt, auto-renewing, free).
+# Replace the placeholder below with your real domain before first deploy —
+# see DEPLOYMENT.md step 4.
+your-domain.com {
+	reverse_proxy app:3000
+}
+
+# If you don't have a domain yet and just want to reach the app by the
+# server's IP over plain HTTP while you set DNS up, comment the block above
+# and uncomment this one instead (no HTTPS until you have a domain):
+# :80 {
+# 	reverse_proxy app:3000
+# }
